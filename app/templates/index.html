@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Make page width match device screen and set initial zoom to 100% -->
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <!-- Browser tab title -->
+  <title>Nexora | Enterprise Knowledge</title>
+  <!-- Load custom stylesheet (version query param helps bust browser cache) -->
+  <link rel="stylesheet" href="/static/css/styles.css?v=chat-scroll-1">
+</head>
+<body>
+  <!-- Outer layout container holding sidebar navigation and main content area -->
+  <div class="shell">
+    <!-- Left navigation sidebar -->
+    <aside class="sidebar">
+      <!-- Brand logo and subtitle -->
+      <div class="logo">✦ <span>NEXORA</span><small>Enterprise AI</small></div>
+
+      <div class="eyebrow">WORKSPACE</div>
+      <!-- View-switcher tabs (JavaScript uses these IDs to show/hide sections) -->
+      <button class="nav active" id="chatTab">◈ &nbsp; Knowledge chat</button>
+      <button class="nav" id="docsTab">▤ &nbsp; Documents</button>
+      <button class="nav" id="approvalTab">✓ &nbsp; Approvals</button>
+      <button class="nav" id="adminTab">◫ &nbsp; Metrics</button>
+
+      <!-- Footer note indicating demo mode without authentication -->
+      <div class="sidebottom">Single-workspace demo · No login</div>
+    </aside>
+
+    <!-- Main workspace panel -->
+    <main>
+      <!-- Top header showing current section label, heading, and AWS status badge -->
+      <header>
+        <div>
+          <span class="eyebrow">YOUR WORKSPACE / KNOWLEDGE</span>
+          <h1 id="heading">Ask your organization's knowledge</h1>
+        </div>
+        <div class="pill">● AWS-powered</div>
+      </header>
+
+      <!-- 1. Knowledge Chat View (visible by default) -->
+      <section id="chatView" class="panel">
+        <!-- Welcome prompt and quick-fill sample question buttons -->
+        <div class="hero">
+          <div class="spark">✦</div>
+          <h2>What can I help you find?</h2>
+          <p>Ask questions about your approved documents. Every answer includes its evidence.</p>
+          <div class="suggestions">
+            <!-- `data-q` stores the sample question text that JS can insert when clicked -->
+            <button data-q="What is our leave policy?">Leave policy ↗</button>
+            <button data-q="Summarize the onboarding process">Onboarding ↗</button>
+            <button data-q="What are the IT security rules?">IT security ↗</button>
+          </div>
+        </div>
+
+        <!-- Button to start a fresh chat conversation -->
+        <button type="button" id="newChat">+ New conversation</button>
+        <!-- Container where chat messages are rendered; `aria-live` announces updates to screen readers -->
+        <div id="messages" aria-live="polite"></div>
+
+        <!-- Question input form -->
+        <form id="chatForm" class="composer">
+          <textarea id="question" rows="2" placeholder="Ask a question about company knowledge..." required></textarea>
+          <button type="submit">Send ↗</button>
+        </form>
+
+        <!-- Disclaimer reminding users to verify cited sources -->
+        <div class="hint">Answers may be inaccurate. Verify source passages before taking action.</div>
+      </section>
+
+      <!-- 2. Documents View (hidden until selected) -->
+      <section id="docsView" class="panel hidden">
+        <h2>Knowledge library</h2>
+        <p>Upload an approved PDF, DOCX, TXT or Markdown file. Use non-sensitive demo documents only.</p>
+        <!-- File upload form restricted to supported document extensions -->
+        <form id="uploadForm">
+          <input id="file" type="file" accept=".pdf,.docx,.txt,.md" required>
+          <button>Upload document</button>
+        </form>
+        <!-- Container where uploaded documents list is populated -->
+        <div id="docs"></div>
+      </section>
+
+      <!-- 3. Human-in-the-Loop Approvals View (hidden until selected) -->
+      <section id="approvalView" class="panel hidden">
+        <div class="section-header">
+          <div>
+            <h2>Human-in-the-loop approvals</h2>
+            <p>Review pending requests. Approving records a decision only; no document is deleted or exported.</p>
+          </div>
+          <!-- Button to reload approval items from the backend -->
+          <button type="button" id="refreshApprovals">Refresh</button>
+        </div>
+        <!-- Status summary and list of approval requests -->
+        <div id="approvalSummary" role="status"></div>
+        <div id="approvalList" aria-live="polite"></div>
+      </section>
+
+      <!-- 4. Admin / Workspace Metrics View (hidden until selected) -->
+      <section id="adminView" class="panel hidden">
+        <h2>Workspace metrics</h2>
+        <!-- Displays document and feedback statistics -->
+        <pre id="metrics">Loading metrics...</pre>
+        <h2>Guardrail events</h2>
+        <!-- Displays guardrail block counts -->
+        <pre id="guardrailMetrics">Loading guardrail metrics...</pre>
+      </section>
+
+      <!-- Toast notification banner for brief status messages -->
+      <div id="toast" role="status"></div>
+    </main>
+  </div>
+
+  <!-- Main frontend script handling tabs, chat requests, uploads, approvals, and metrics -->
+  <script src="/static/js/app.js?v=chat-scroll-1"></script>
+</body>
+</html>
