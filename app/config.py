@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     # Pinecone vector database settings (for storing and searching embeddings)
     pinecone_api_key: str = ""  # API key to authenticate with Pinecone
-    pinecone_index_name: str = "atlas-enterprise-ai-index"  # Name of the Pinecone index to use
+    pinecone_index_name: str = "nexora-enterprise-ai-index"  # Name of the Pinecone index to use
     pinecone_cloud: str = "aws"  # Cloud provider hosting the Pinecone index
     pinecone_region: str = "us-east-1"  # Cloud region where the Pinecone index lives
     pinecone_ready_timeout: int = 180  # Max seconds to wait for Pinecone to become ready

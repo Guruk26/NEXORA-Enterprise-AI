@@ -28,7 +28,7 @@ def initialize():
 
         # Start Rius tracing without capturing message/prompt contents for privacy
         rius.init(
-            service_name=os.getenv("RIUS_SERVICE_NAME", "atlas-ai-fde"),
+            service_name=os.getenv("RIUS_SERVICE_NAME", "nexora-ai"),
             capture_content=False,
         )
         log.info("Rius observability enabled")
