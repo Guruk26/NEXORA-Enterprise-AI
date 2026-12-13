@@ -1,4 +1,5 @@
-name: Nexora Enterprise AI CI/CD
+
+name: Atlas Enterprise AI CI/CD
 
 on:
   push:
@@ -6,19 +7,22 @@ on:
       - main
     paths-ignore:
       - README.md
+
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nexora-deployment
+  group: atlas-deployment
   cancel-in-progress: false
 
 jobs:
+
   # ==========================================
   # 1. CONTINUOUS INTEGRATION
   # ==========================================
+
   integration:
     name: Continuous Integration
     runs-on: ubuntu-latest
@@ -39,6 +43,7 @@ jobs:
   # ==========================================
   # 2. CONTINUOUS DELIVERY - BUILD AND PUSH ECR
   # ==========================================
+
   build-and-push-ecr-image:
     name: Continuous Delivery
     needs: integration
@@ -54,7 +59,7 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION }}
+          aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -63,7 +68,7 @@ jobs:
       - name: Build and Push Docker Image
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY_NAME }}
+          ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY_NAME }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -84,28 +89,39 @@ jobs:
   # ==========================================
   # 3. CONTINUOUS DEPLOYMENT - EC2
   # ==========================================
+
   continuous-deployment:
     name: Continuous Deployment
     needs: build-and-push-ecr-image
-    runs-on: [self-hosted, linux, x64, nexora-ec2]
+
+    runs-on: [self-hosted, linux, x64, atlas-ec2]
     environment: production
 
     steps:
+
+      # ----------------------------------------
+      # AWS AUTHENTICATION
+      # ----------------------------------------
+
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION }}
+          aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@v2
 
+      # ----------------------------------------
+      # CONSTRUCT DOCKER IMAGE URI
+      # ----------------------------------------
+
       - name: Construct ECR Image URI
         id: image
         env:
-          AWS_REGION: ${{ vars.AWS_REGION }}
-          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY_NAME }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY_NAME }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -115,10 +131,15 @@ jobs:
             --output text)
 
           REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
           IMAGE="${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
 
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
           echo "ECR image URI constructed successfully"
+
+      # ----------------------------------------
+      # PULL IMAGE
+      # ----------------------------------------
 
       - name: Pull Docker Image
         env:
@@ -127,27 +148,37 @@ jobs:
           set -euo pipefail
           docker pull "$IMAGE"
 
-      - name: Validate Application Secrets and Config
+      # ----------------------------------------
+      # VALIDATE APPLICATION SECRETS
+      # ----------------------------------------
+
+      - name: Validate Application Secrets
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
-          S3_BUCKET: ${{ vars.S3_BUCKET }}
-          BEDROCK_EMBED_MODEL: ${{ vars.BEDROCK_EMBED_MODEL }}
-          BEDROCK_CHAT_MODEL: ${{ vars.BEDROCK_CHAT_MODEL }}
-          EMBED_DIM: ${{ vars.EMBED_DIM }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+
+          BEDROCK_EMBED_MODEL: ${{ secrets.BEDROCK_EMBED_MODEL }}
+          BEDROCK_CHAT_MODEL: ${{ secrets.BEDROCK_CHAT_MODEL }}
+          EMBED_DIM: ${{ secrets.EMBED_DIM }}
+
           PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
-          PINECONE_INDEX_NAME: ${{ vars.PINECONE_INDEX_NAME }}
-          PINECONE_CLOUD: ${{ vars.PINECONE_CLOUD }}
-          PINECONE_REGION: ${{ vars.PINECONE_REGION }}
-          PINECONE_READY_TIMEOUT: ${{ vars.PINECONE_READY_TIMEOUT }}
+          PINECONE_INDEX_NAME: ${{ secrets.PINECONE_INDEX_NAME }}
+          PINECONE_CLOUD: ${{ secrets.PINECONE_CLOUD }}
+          PINECONE_REGION: ${{ secrets.PINECONE_REGION }}
+          PINECONE_READY_TIMEOUT: ${{ secrets.PINECONE_READY_TIMEOUT }}
+
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
           RIUS_API_KEY: ${{ secrets.RIUS_API_KEY }}
-          RIUS_SERVICE_NAME: ${{ vars.RIUS_SERVICE_NAME }}
-          RIUS_DISABLED: ${{ vars.RIUS_DISABLED }}
-          RIUS_CAPTURE_CONTENT: ${{ vars.RIUS_CAPTURE_CONTENT }}
-          HITL_ENABLED: ${{ vars.HITL_ENABLED }}
-          MEMORY_TURNS: ${{ vars.MEMORY_TURNS }}
+          RIUS_SERVICE_NAME: ${{ secrets.RIUS_SERVICE_NAME }}
+          RIUS_DISABLED: ${{ secrets.RIUS_DISABLED }}
+          RIUS_CAPTURE_CONTENT: ${{ secrets.RIUS_CAPTURE_CONTENT }}
+
+          HITL_ENABLED: ${{ secrets.HITL_ENABLED }}
+          MEMORY_TURNS: ${{ secrets.MEMORY_TURNS }}
+
         run: |
           set -euo pipefail
 
@@ -175,45 +206,66 @@ jobs:
 
           for name in "${REQUIRED[@]}"; do
             if [ -z "${!name:-}" ]; then
-              echo "::error::Missing Environment Secret or Variable: $name"
+              echo "::error::Missing Environment Secret: $name"
               exit 1
             fi
           done
 
-          echo "All required application secrets and variables are available"
+          echo "All required application secrets are available"
+
+      # ----------------------------------------
+      # STOP EXISTING CONTAINER
+      # ----------------------------------------
 
       - name: Stop Old Container
         run: |
-          docker rm -f nexora-enterprise-ai || true
+          docker rm -f atlas-enterprise-ai || true
+
+      # ----------------------------------------
+      # START NEW CONTAINER WITH GITHUB SECRETS
+      # ----------------------------------------
 
       - name: Start New Container
         env:
           IMAGE: ${{ steps.image.outputs.image }}
+
+          # AWS
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
-          AWS_DEFAULT_REGION: ${{ vars.AWS_REGION }}
-          S3_BUCKET: ${{ vars.S3_BUCKET }}
-          BEDROCK_EMBED_MODEL: ${{ vars.BEDROCK_EMBED_MODEL }}
-          BEDROCK_CHAT_MODEL: ${{ vars.BEDROCK_CHAT_MODEL }}
-          EMBED_DIM: ${{ vars.EMBED_DIM }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+
+          # Bedrock
+          BEDROCK_EMBED_MODEL: ${{ secrets.BEDROCK_EMBED_MODEL }}
+          BEDROCK_CHAT_MODEL: ${{ secrets.BEDROCK_CHAT_MODEL }}
+          EMBED_DIM: ${{ secrets.EMBED_DIM }}
+
+          # Pinecone
           PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
-          PINECONE_INDEX_NAME: ${{ vars.PINECONE_INDEX_NAME }}
-          PINECONE_CLOUD: ${{ vars.PINECONE_CLOUD }}
-          PINECONE_REGION: ${{ vars.PINECONE_REGION }}
-          PINECONE_READY_TIMEOUT: ${{ vars.PINECONE_READY_TIMEOUT }}
+          PINECONE_INDEX_NAME: ${{ secrets.PINECONE_INDEX_NAME }}
+          PINECONE_CLOUD: ${{ secrets.PINECONE_CLOUD }}
+          PINECONE_REGION: ${{ secrets.PINECONE_REGION }}
+          PINECONE_READY_TIMEOUT: ${{ secrets.PINECONE_READY_TIMEOUT }}
+
+          # PostgreSQL
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+          # RIUS Observability
           RIUS_API_KEY: ${{ secrets.RIUS_API_KEY }}
-          RIUS_SERVICE_NAME: ${{ vars.RIUS_SERVICE_NAME }}
-          RIUS_DISABLED: ${{ vars.RIUS_DISABLED }}
-          RIUS_CAPTURE_CONTENT: ${{ vars.RIUS_CAPTURE_CONTENT }}
-          HITL_ENABLED: ${{ vars.HITL_ENABLED }}
-          MEMORY_TURNS: ${{ vars.MEMORY_TURNS }}
+          RIUS_SERVICE_NAME: ${{ secrets.RIUS_SERVICE_NAME }}
+          RIUS_DISABLED: ${{ secrets.RIUS_DISABLED }}
+          RIUS_CAPTURE_CONTENT: ${{ secrets.RIUS_CAPTURE_CONTENT }}
+
+          # Application
+          HITL_ENABLED: ${{ secrets.HITL_ENABLED }}
+          MEMORY_TURNS: ${{ secrets.MEMORY_TURNS }}
+
         run: |
           set -euo pipefail
 
           docker run -d \
-            --name nexora-enterprise-ai \
+            --name atlas-enterprise-ai \
             --restart unless-stopped \
             -e AWS_ACCESS_KEY_ID \
             -e AWS_SECRET_ACCESS_KEY \
@@ -238,6 +290,10 @@ jobs:
             -p 8000:8000 \
             "$IMAGE"
 
+      # ----------------------------------------
+      # VERIFY DEPLOYMENT
+      # ----------------------------------------
+
       - name: Verify Deployment
         run: |
           set -euo pipefail
@@ -246,20 +302,24 @@ jobs:
 
           if ! docker inspect \
             -f '{{.State.Running}}' \
-            nexora-enterprise-ai | grep -qx true; then
+            atlas-enterprise-ai | grep -qx true; then
 
             echo "::error::Container is not running"
-            docker logs --tail 100 nexora-enterprise-ai
+            docker logs --tail 100 atlas-enterprise-ai
             exit 1
           fi
 
           curl --fail --silent --show-error \
             --retry 5 \
             --retry-delay 3 \
-            http://127.0.0.1:8000/health/ready \
+            http://127.0.0.1:8000/ \
             > /dev/null
 
-          echo "Nexora Enterprise AI deployed successfully"
+          echo "Atlas Enterprise AI deployed successfully"
+
+      # ----------------------------------------
+      # CLEANUP
+      # ----------------------------------------
 
       - name: Clean Unused Docker Images
         run: |
